@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Twitch Message Creator — PNG Export</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!-- Inter font, loaded from Google Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap" rel="stylesheet">
+
+<!-- html-to-image renders a DOM node to a PNG fully in the browser.
+     We use it because it's smaller and more reliable than html2canvas
+     for things like webfonts and embedded data URIs. -->
+<script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.min.js"></script>
+
+<style>
+  :root {
+    --bg: #18181b;
+    --panel: #1f1f23;
+    --text: #fff;
+    --muted: #adadb8;
+    --accent: #a970ff;
+    --accent-hover: #9147ff;
+    --input-bg: #0e0e10;
+    --border: #2f2f35;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #303031;
+    color: var(--text);
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont,
+                 'Segoe UI', Roboto, sans-serif;
+    font-optical-sizing: auto;
+    min-height: 100vh;
+  }
+
+  header {
+    background: var(--bg);
+    padding: 14px 24px;
+    font-weight: 700;
+    font-size: 18px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  main {
+    max-width: 1100px;
+    margin: 32px auto;
+    padding: 0 24px;
+  }
+
+  .panels {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+  }
+  @media (max-width: 900px) {
+    .panels { grid-template-columns: 1fr; }
+  }
+
+  .panel {
+    background: var(--panel);
+    border-radius: 10px;
+    padding: 18px;
+  }
+  .panel h2 {
+    margin: 0 0 14px;
+    font-size: 16px;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  /* Badge grid (mirrors the site's layout) */
+  #badges {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    justify-items: center;
+  }
+  .badge-btn {
+    background: none;
+    border: 2px solid transparent;
+    border-radius: 6px;
+    padding: 4px;
+    cursor: pointer;
+    transition: border-color 120ms;
+    position: relative;
+  }
+  .badge-btn img {
+    display: block;
+    width: 28px;
+    height: 28px;
+    image-rendering: -webkit-optimize-contrast;
+  }
+  .badge-btn.selected {
+    border-color: var(--accent);
+  }
+  /* Show order number on selected badges so user knows the sequence */
+  .badge-btn.selected::after {
+    content: attr(data-order);
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+  }
+  .badge-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 14px;
+    justify-content: center;
+  }
+  .badge-actions button {
+    background: var(--input-bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 6px;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .badge-actions button:hover { background: #16161a; }
+
+  /* Color grid */
+  #colors {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 10px;
+    justify-items: center;
+  }
+  .color-btn {
+    width: 30px;
+    height: 30px;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    cursor: pointer;
+    padding: 0;
+    transition: border-color 120ms, transform 120ms;
+  }
+  .color-btn:hover { transform: scale(1.08); }
+  .color-btn.selected { border-color: var(--accent); }
+
+  /* Text inputs */
+  label {
+    display: block;
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 6px;
+    margin-top: 12px;
+  }
+  label:first-child { margin-top: 0; }
+  input[type="text"], textarea {
+    width: 100%;
+    background: var(--input-bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font: inherit;
+    font-size: 14px;
+    resize: vertical;
+  }
+  textarea { min-height: 90px; }
+  input[type="text"]:focus, textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+
+  .custom-add {
+    margin-top: 12px;
+    display: flex;
+    gap: 6px;
+  }
+  .custom-add input { flex: 1; }
+  .custom-add button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    padding: 0 12px;
+    border-radius: 6px;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .custom-add button:hover { background: var(--accent-hover); }
+
+  /* Preview area */
+  .preview-wrap {
+    margin-top: 32px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+  .preview-label {
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  /* The actual chat row -- this is what gets exported. */
+  #preview {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background-color: #18181b;
+    padding: 12px 24px;
+    border-radius: 20px;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont,
+                 'Segoe UI', Roboto, sans-serif;
+    font-weight: 700;
+    font-size: 14px;
+    font-optical-sizing: auto;
+    color: #fff;
+    /* Pad so border-radius doesn't get cut when we screenshot */
+  }
+  #preview .badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  #preview .badges img {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+  }
+  #preview .username { margin: 0; }
+  #preview .colon { color: #fff; }
+  #preview .text { margin: 0; font-weight: 500; }
+
+  .export-row {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .export-row label { margin: 0; color: var(--muted); }
+  .export-row select {
+    background: var(--input-bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font: inherit;
+  }
+
+  #export-btn {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    padding: 12px 28px;
+    border-radius: 8px;
+    font: inherit;
+    font-weight: 300;
+    font-size: 15px;
+    cursor: pointer;
+    transition: background 120ms;
+  }
+  #export-btn:hover { background: var(--accent-hover); }
+  #export-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .status {
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+    min-height: 18px;
+  }
+</style>
+</head>
+<body>
+
+<header>Twitch Message Creator → PNG Export</header>
+
+<main>
+  <div class="panels">
+
+    <section class="panel">
+      <h2>Emblems</h2>
+      <div id="badges" aria-label="Pick badges in order">
+        <!-- populated by JS -->
+      </div>
+      <div class="badge-actions">
+        <button id="clear-badges">Clear all</button>
+      </div>
+      <div class="custom-add">
+        <input type="text" id="custom-badge-url" placeholder="Paste custom badge URL">
+        <button id="add-custom-badge">Add</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Username colors</h2>
+      <div id="colors"><!-- populated by JS --></div>
+    </section>
+
+    <section class="panel">
+      <h2>Message</h2>
+      <label for="username">Username</label>
+      <input type="text" id="username" value="mom">
+      <label for="message">Message text</label>
+      <textarea id="message">hello</textarea>
+    </section>
+
+  </div>
+
+  <div class="preview-wrap">
+    <div class="preview-label">Preview (click Export to save as PNG)</div>
+    <div id="preview">
+      <span class="badges"></span>
+      <p class="username">mom<span class="colon">:</span></p>
+      <p class="text">hello</p>
+    </div>
+
+    <div class="export-row">
+      <label for="scale">Quality:</label>
+      <select id="scale">
+        <option value="2">2× (retina)</option>
+        <option value="3" selected>3× (high)</option>
+        <option value="4">4× (very high)</option>
+        <option value="6">6× (huge)</option>
+      </select>
+      <button id="export-btn">Export PNG</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+</main>
+
+<script>
+// ---------------------------------------------------------------------------
+// Data
+// ---------------------------------------------------------------------------
+
+// Colors, in the same order as on the site.
+const COLORS = [
+  "rgb(224, 18, 32)",  "rgb(5, 18, 251)",   "rgb(5, 128, 32)",
+  "rgb(158, 47, 61)",  "rgb(224, 127, 101)","rgb(137, 194, 75)",
+  "rgb(224, 77, 32)",  "rgb(45, 137, 107)", "rgb(192, 160, 59)",
+  "rgb(185, 108, 58)", "rgb(87, 154, 169)", "rgb(31, 142, 251)",
+  "rgb(224, 108, 187)","rgb(124, 55, 226)", "rgb(5, 237, 141)",
+];
+
+// Fallback in case we can't fetch the live list from the site.
+const FALLBACK_BADGES = [
+  "https://static-cdn.jtvnw.net/badges/v1/d97c37bd-a6f5-4c38-8f57-4e4bef88af34/1",
+  "https://static-cdn.jtvnw.net/badges/v1/9ef7e029-4cdf-4d4d-a0d5-e2b3fb2583fe/1",
+  "https://static-cdn.jtvnw.net/badges/v1/b817aba4-fad8-49e2-b88a-7cc744dfa6ec/3",
+  "https://static-cdn.jtvnw.net/badges/v1/d12a2e27-16f6-41d0-ab77-b780518f00a3/3",
+  "https://static-cdn.jtvnw.net/badges/v1/5527c58c-fb7d-422d-b71b-f309dcb85cc1/1",
+  "https://static-cdn.jtvnw.net/badges/v1/3267646d-33f0-4b17-b3df-f923a41db1d0/1",
+  "https://static-cdn.jtvnw.net/badges/v1/bd444ec6-8f34-4bf9-91f4-af1e3428d80f/1",
+  "https://static-cdn.jtvnw.net/badges/v1/a1dd5073-19c3-4911-8cb4-c464a7bc1510/1",
+  "https://static-cdn.jtvnw.net/badges/v1/bbbe0db0-a598-423e-86d0-f9fb98ca1933/1",
+  "https://static-cdn.jtvnw.net/badges/v1/5d9f2208-5dd8-11e7-8513-2ff4adfae661/1",
+];
+
+// State
+let availableBadges = [];      // badge URLs the user can click
+let selectedBadges  = [];      // badge URLs in chosen order (allows duplicates)
+let selectedColorIdx = 7;      // matches the site's default (SeaGreen)
+
+// ---------------------------------------------------------------------------
+// Live badge fetch (with CORS-safe fallback chain)
+// ---------------------------------------------------------------------------
+
+const SITE_URL = "https://www.twitchmessagecreator.site/";
+
+// We try a few CORS proxies because fetch() from a file:// or different-origin
+// page can't read the site directly. If all fail, we use the bundled fallback.
+const PROXIES = [
+  url => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
+  url => `https://corsproxy.io/?${encodeURIComponent(url)}`,
+  url => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`,
+];
+
+async function fetchLiveBadges() {
+  for (const proxy of PROXIES) {
+    try {
+      const res = await fetch(proxy(SITE_URL), { mode: "cors" });
+      if (!res.ok) continue;
+      const html = await res.text();
+
+      // Twitch badge image URLs all live on this CDN. Pull every unique one
+      // out of the HTML in document order.
+      const matches = html.match(
+        /https:\/\/static-cdn\.jtvnw\.net\/badges\/v1\/[^"'\\s]+/g
+      );
+      if (matches && matches.length) {
+        return [...new Set(matches)];
+      }
+    } catch (e) {
+      // proxy failed, try the next one
+    }
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// UI building
+// ---------------------------------------------------------------------------
+
+function buildColors() {
+  const container = document.getElementById("colors");
+  COLORS.forEach((color, i) => {
+    const btn = document.createElement("button");
+    btn.className = "color-btn" + (i === selectedColorIdx ? " selected" : "");
+    btn.style.background = color;
+    btn.setAttribute("aria-label", `Color ${i + 1}`);
+    btn.addEventListener("click", () => {
+      selectedColorIdx = i;
+      document.querySelectorAll(".color-btn").forEach((b, j) => {
+        b.classList.toggle("selected", j === i);
+      });
+      renderPreview();
+    });
+    container.appendChild(btn);
+  });
+}
+
+function buildBadges(urls) {
+  availableBadges = urls;
+  const container = document.getElementById("badges");
+  container.innerHTML = "";
+  urls.forEach((url) => {
+    const btn = document.createElement("button");
+    btn.className = "badge-btn";
+    btn.title = "Click to add to message";
+    btn.dataset.url = url;
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = "badge";
+    img.referrerPolicy = "no-referrer";
+    img.crossOrigin = "anonymous";  // allow canvas to read it for export
+    img.onerror = () => { btn.style.display = "none"; };
+    btn.appendChild(img);
+    btn.addEventListener("click", () => {
+      selectedBadges.push(url);
+      refreshBadgeSelection();
+      renderPreview();
+    });
+    container.appendChild(btn);
+  });
+  refreshBadgeSelection();
+}
+
+function refreshBadgeSelection() {
+  // For each available badge button, find every position in selectedBadges
+  // that matches. Show the *first* order number on the button (or "n" for
+  // multiple). Clicking a selected badge a second time adds it again.
+  document.querySelectorAll(".badge-btn").forEach(btn => {
+    const url = btn.dataset.url;
+    const positions = selectedBadges
+      .map((u, i) => u === url ? i + 1 : null)
+      .filter(p => p !== null);
+    if (positions.length) {
+      btn.classList.add("selected");
+      btn.dataset.order = positions.length === 1
+        ? positions[0]
+        : positions.join(",");
+    } else {
+      btn.classList.remove("selected");
+      btn.removeAttribute("data-order");
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Preview rendering
+// ---------------------------------------------------------------------------
+
+function renderPreview() {
+  const preview = document.getElementById("preview");
+  const badgesEl = preview.querySelector(".badges");
+  const userEl   = preview.querySelector(".username");
+  const textEl   = preview.querySelector(".text");
+
+  // Badges
+  badgesEl.innerHTML = "";
+  selectedBadges.forEach(url => {
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = "badge";
+    img.referrerPolicy = "no-referrer";
+    img.crossOrigin = "anonymous";
+    badgesEl.appendChild(img);
+  });
+
+  // Username + colon
+  const username = document.getElementById("username").value || "mom";
+  userEl.innerHTML = "";
+  userEl.appendChild(document.createTextNode(username));
+  const colon = document.createElement("span");
+  colon.className = "colon";
+  colon.textContent = ":";
+  userEl.appendChild(colon);
+  userEl.style.color = COLORS[selectedColorIdx];
+
+  // Message text
+  textEl.textContent = document.getElementById("message").value || "hello";
+}
+
+// ---------------------------------------------------------------------------
+// PNG export
+// ---------------------------------------------------------------------------
+
+function sanitize(s, max = 60) {
+  return (s || "")
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, "")
+    .replace(/\s+/g, "_")
+    .replace(/^[._\s]+|[._\s]+$/g, "")
+    .slice(0, max) || "untitled";
+}
+
+async function exportPNG() {
+  const status = document.getElementById("status");
+  const btn = document.getElementById("export-btn");
+  btn.disabled = true;
+  status.textContent = "Loading badge images…";
+
+  try {
+    // Wait until every badge image in the preview is actually decoded.
+    // html-to-image won't capture half-loaded <img> tags reliably.
+    const imgs = document.querySelectorAll("#preview img");
+    await Promise.all(Array.from(imgs).map(img =>
+      img.complete && img.naturalWidth
+        ? null
+        : new Promise(r => { img.onload = img.onerror = r; })
+    ));
+
+    // Also make sure Inter is loaded before rendering.
+    if (document.fonts && document.fonts.ready) {
+      await document.fonts.ready;
+    }
+
+    status.textContent = "Rendering…";
+    const scale = parseInt(document.getElementById("scale").value, 10);
+
+    const dataUrl = await htmlToImage.toPng(document.getElementById("preview"), {
+      pixelRatio: scale,
+      backgroundColor: null,  // transparent
+      cacheBust: true,
+      // Tell html-to-image to inline external images as data URIs so the
+      // canvas doesn't get tainted by cross-origin requests.
+      skipFonts: false,
+    });
+
+    const username = document.getElementById("username").value;
+    const message  = document.getElementById("message").value;
+    const filename = `${sanitize(username)}_${sanitize(message)}.png`;
+
+    const a = document.createElement("a");
+    a.href = dataUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+
+    status.textContent = `Saved ${filename}`;
+  } catch (err) {
+    console.error(err);
+    status.textContent = "Export failed: " + err.message +
+      " (a browser extension or strict CORS may be blocking image reading)";
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Boot
+// ---------------------------------------------------------------------------
+
+async function init() {
+  buildColors();
+
+  // Show fallback badges immediately so the UI is usable, then try to
+  // upgrade to the live list in the background.
+  buildBadges(FALLBACK_BADGES);
+
+  const status = document.getElementById("status");
+  status.textContent = "Fetching live badge list from twitchmessagecreator.site…";
+  const live = await fetchLiveBadges();
+  if (live && live.length) {
+    buildBadges(live);
+    status.textContent = `Loaded ${live.length} badges from the live site.`;
+    setTimeout(() => { status.textContent = ""; }, 3000);
+  } else {
+    status.textContent = "Live fetch unavailable; using built-in badge list.";
+    setTimeout(() => { status.textContent = ""; }, 4000);
+  }
+
+  renderPreview();
+}
+
+// Wire up live preview
+document.getElementById("username").addEventListener("input", renderPreview);
+document.getElementById("message").addEventListener("input", renderPreview);
+document.getElementById("export-btn").addEventListener("click", exportPNG);
+
+document.getElementById("clear-badges").addEventListener("click", () => {
+  selectedBadges = [];
+  refreshBadgeSelection();
+  renderPreview();
+});
+
+document.getElementById("add-custom-badge").addEventListener("click", () => {
+  const input = document.getElementById("custom-badge-url");
+  const url = input.value.trim();
+  if (!url) return;
+  selectedBadges.push(url);
+  refreshBadgeSelection();
+  renderPreview();
+  input.value = "";
+});
+document.getElementById("custom-badge-url").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    document.getElementById("add-custom-badge").click();
+  }
+});
+
+init();
+</script>
+</body>
+</html>
